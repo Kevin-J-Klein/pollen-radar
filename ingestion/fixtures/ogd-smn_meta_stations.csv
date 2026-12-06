@@ -1,0 +1,4 @@
+station_abbr;station_name;station_canton;station_height_masl;station_coordinates_wgs84_lat;station_coordinates_wgs84_lon
+SMA;Zürich / Fluntern;ZH;556;47.378;8.566
+BAS;Basel / Binningen;BL;316;47.541;7.584
+LUZ;Luzern;LU;454;47.036;8.301

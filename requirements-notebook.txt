@@ -1,0 +1,4 @@
+# Lern-Notebook (zusätzlich zu requirements.txt)
+-r requirements.txt
+jupyterlab>=4.2
+matplotlib>=3.9

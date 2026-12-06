@@ -1,0 +1,96 @@
+# Azure DevOps pipeline
+#  - CI (every push / pull request): full pipeline on synthetic fixture data with DuckDB
+#  - Databricks (daily schedule or manual run on main):
+#      MeteoSwiss -> landing volume -> bronze, then dbt build on the Databricks SQL warehouse
+#
+# Required for the Databricks stage: variable group "pollen-databricks" with
+#   DATABRICKS_HOST, DATABRICKS_HTTP_PATH, DATABRICKS_TOKEN (secret)
+
+trigger:
+  branches:
+    include: [main]
+
+pr:
+  branches:
+    include: [main]
+
+schedules:
+  - cron: "30 6 * * *"          # daily 06:30 UTC (MeteoSwiss updates the recent files overnight)
+    displayName: Daily Databricks load + build
+    branches:
+      include: [main]
+    always: true
+
+pool:
+  vmImage: ubuntu-latest
+
+variables:
+  PYTHON_VERSION: "3.11"
+
+stages:
+  - stage: CI
+    displayName: Build & test (DuckDB, fixtures)
+    jobs:
+      - job: dbt_ci
+        steps:
+          - task: UsePythonVersion@0
+            inputs:
+              versionSpec: $(PYTHON_VERSION)
+
+          - script: pip install -r requirements.txt
+            displayName: Install dependencies
+
+          - script: ruff check ingestion scripts fabric
+            displayName: Lint Python
+
+          - script: |
+              python scripts/make_fixtures.py
+              python -m ingestion.load_duckdb --mode initial --source fixtures --db data/ci.duckdb
+            displayName: Load bronze (fixtures)
+
+          - script: |
+              cd dbt
+              dbt build --profiles-dir . --target ci
+              dbt docs generate --profiles-dir . --target ci
+            displayName: dbt build + docs
+
+          - publish: dbt/target
+            artifact: dbt-docs
+            displayName: Publish dbt docs
+            condition: always()
+
+  - stage: Databricks
+    displayName: Load + build on Databricks
+    dependsOn: CI
+    condition: >
+      and(succeeded(),
+          eq(variables['Build.SourceBranch'], 'refs/heads/main'),
+          in(variables['Build.Reason'], 'Schedule', 'Manual'))
+    variables:
+      - group: pollen-databricks
+    jobs:
+      - job: databricks
+        variables:
+          DATABRICKS_CATALOG: workspace
+          BRONZE_DATABASE: workspace
+          BRONZE_SCHEMA: bronze
+        steps:
+          - task: UsePythonVersion@0
+            inputs:
+              versionSpec: $(PYTHON_VERSION)
+
+          - script: pip install -r requirements-databricks.txt
+            displayName: Install dependencies
+
+          - script: python -m ingestion.load_databricks --mode daily
+            displayName: MeteoSwiss -> landing -> bronze
+            env:
+              DATABRICKS_TOKEN: $(DATABRICKS_TOKEN)   # secrets must be mapped explicitly
+
+          - script: |
+              cd dbt
+              dbt source freshness --profiles-dir . --target databricks
+              dbt build --profiles-dir . --target databricks
+            displayName: dbt build (Databricks)
+            env:
+              DATABRICKS_TOKEN: $(DATABRICKS_TOKEN)

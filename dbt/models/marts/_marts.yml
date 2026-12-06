@@ -1,0 +1,44 @@
+version: 2
+
+models:
+  - name: dim_station
+    description: Pollen stations with the assigned SwissMetNet weather station.
+    columns:
+      - name: pollen_station_abbr
+        tests: [unique, not_null]
+
+  - name: dim_pollen_taxon
+    description: Pollen types (taxa) with German/English/Latin names.
+    columns:
+      - name: param_code
+        tests: [unique, not_null]
+
+  - name: fct_pollen_daily
+    description: Daily pollen concentration per station and type, joined with weather.
+    tests:
+      - unique_combination_of_columns:
+          combination_of_columns: [pollen_station_abbr, measurement_date, param_code]
+    columns:
+      - name: pollen_station_abbr
+        tests:
+          - relationships: {to: ref('dim_station'), field: pollen_station_abbr}
+      - name: param_code
+        tests:
+          - relationships: {to: ref('dim_pollen_taxon'), field: param_code}
+      - name: concentration
+        description: Pollen grains per m³ of air, daily mean (0-0 UTC). NULL = no measurement.
+        tests: [non_negative]
+
+  - name: fct_pollen_season
+    description: >
+      Pollen season per station, type and year (5%-95% of the annual sum),
+      with frost days during the season (late-frost risk during flowering).
+    tests:
+      - unique_combination_of_columns:
+          combination_of_columns: [pollen_station_abbr, param_code, season_year]
+    columns:
+      - name: season_start
+        tests: [not_null]
+      - name: season_length_days
+        tests:
+          - within_range: {min_value: 1, max_value: 366}

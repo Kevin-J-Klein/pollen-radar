@@ -1,0 +1,7 @@
+# Ingestion + local development / CI (DuckDB)
+pandas>=2.2
+requests>=2.32
+duckdb>=1.1
+dbt-core>=1.9,<1.10
+dbt-duckdb>=1.9,<1.10
+ruff>=0.6

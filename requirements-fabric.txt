@@ -1,0 +1,5 @@
+# dbt against Microsoft Fabric Data Warehouse
+# Needs the Microsoft ODBC Driver 18 for SQL Server
+# (macOS: brew install msodbcsql18, see https://learn.microsoft.com/sql/connect/odbc)
+dbt-core>=1.9,<1.10
+dbt-fabric>=1.9,<1.10

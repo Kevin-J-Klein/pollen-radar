@@ -1,0 +1,4 @@
+station_abbr;station_name;station_canton;station_height_masl;station_coordinates_wgs84_lat;station_coordinates_wgs84_lon
+PZH;Zürich;ZH;400;47.378;8.565
+PBS;Basel;BS;400;47.558;7.584
+PLU;Luzern;LU;400;47.044;8.301

@@ -1,0 +1,20 @@
+version: 2
+
+seeds:
+  - name: station_mapping
+    description: >
+      Assigns each pollen station to a nearby SwissMetNet weather station.
+      Also read by the ingestion (which weather stations to download).
+      TODO: verify the pairs against ogd-pollen_meta_stations.csv / ogd-smn_meta_stations.csv
+      and add the remaining pollen stations.
+    columns:
+      - name: pollen_station_abbr
+        tests: [unique, not_null]
+      - name: weather_station_abbr
+        tests: [not_null]
+
+  - name: pollen_taxa
+    description: Pollen parameter codes (from ogd-pollen_meta_parameters.csv) with readable names.
+    columns:
+      - name: param_code
+        tests: [unique, not_null]

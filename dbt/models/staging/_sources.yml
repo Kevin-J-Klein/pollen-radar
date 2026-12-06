@@ -1,0 +1,27 @@
+version: 2
+
+sources:
+  - name: bronze
+    description: >
+      Raw MeteoSwiss OGD files, loaded append-only by the ingestion layer
+      (locally into DuckDB, in Fabric into Lakehouse Delta tables).
+      All columns are strings; typing happens in staging. Source: MeteoSwiss (CC-BY).
+    # Local: DuckDB file 'pollen', schema 'main'.
+    # Databricks: catalog 'workspace', schema 'bronze'. Fabric: Lakehouse 'lh_pollen', schema 'dbo'.
+    database: "{{ env_var('BRONZE_DATABASE', target.database) }}"
+    schema: "{{ env_var('BRONZE_SCHEMA', 'main') }}"
+    loaded_at_field: _loaded_at
+    freshness:
+      warn_after: {count: 2, period: day}
+      error_after: {count: 4, period: day}
+    tables:
+      - name: bronze_pollen_daily
+        description: Daily pollen concentration per station (ogd-pollen_<station>_d_<update>.csv)
+      - name: bronze_weather_daily
+        description: Daily weather values of SwissMetNet stations (ogd-smn_<station>_d_<update>.csv)
+      - name: bronze_pollen_stations
+        description: ogd-pollen_meta_stations.csv
+        freshness: null
+      - name: bronze_weather_stations
+        description: ogd-smn_meta_stations.csv
+        freshness: null

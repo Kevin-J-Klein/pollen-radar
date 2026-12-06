@@ -1,0 +1,43 @@
+name: pollen_radar
+version: "0.1.0"
+config-version: 2
+profile: pollen_radar
+
+model-paths: ["models"]
+seed-paths: ["seeds"]
+test-paths: ["tests"]
+macro-paths: ["macros"]
+target-path: "target"
+clean-targets: ["target", "dbt_packages"]
+
+vars:
+  # Daily pollen parameters (0-0 UTC daily mean). The list drives the unpivot
+  # in int_pollen_daily_long. Codes come from ogd-pollen_meta_parameters.csv.
+  pollen_params: [kaalnud1, kabetud1, kacoryd1, kafagud1, kafraxd1, kaquerd1, khpoacd1]
+
+  # Pollen season = days between 5% and 95% of the annual pollen sum
+  season_start_share: 0.05
+  season_end_share: 0.95
+
+  # Frost = daily minimum temperature at 2 m below this value (°C)
+  frost_threshold_c: 0.0
+
+seeds:
+  pollen_radar:
+    +schema: silver
+
+models:
+  pollen_radar:
+    # Medallion: bronze (raw, loaded by ingestion) -> silver -> gold
+    staging:
+      +materialized: view
+      +schema: silver
+    intermediate:
+      +materialized: view
+      +schema: silver
+    marts:
+      +materialized: table
+      +schema: gold
+
+flags:
+  send_anonymous_usage_stats: false

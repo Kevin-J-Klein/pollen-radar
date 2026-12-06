@@ -1,0 +1,3 @@
+# Databricks: upload to the landing volume + dbt against a Databricks SQL warehouse
+-r requirements.txt
+dbt-databricks>=1.9,<1.10

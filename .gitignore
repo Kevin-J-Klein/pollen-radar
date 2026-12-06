@@ -1,0 +1,12 @@
+data/
+dbt/target/
+dbt/dbt_packages/
+dbt/logs/
+logs/
+.venv/
+__pycache__/
+*.pyc
+.env
+.DS_Store
+notebooks/_test*.ipynb
+.ipynb_checkpoints/

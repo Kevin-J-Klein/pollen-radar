@@ -1,0 +1,36 @@
+version: 2
+
+models:
+  - name: stg_meteoswiss__pollen_daily
+    description: Typed and deduplicated daily pollen values (wide format).
+    tests:
+      - unique_combination_of_columns:
+          combination_of_columns: [pollen_station_abbr, measurement_date]
+    columns:
+      - name: pollen_station_abbr
+        tests: [not_null]
+      - name: measurement_date
+        tests: [not_null]
+
+  - name: stg_meteoswiss__weather_daily
+    description: Typed and deduplicated daily weather values.
+    tests:
+      - unique_combination_of_columns:
+          combination_of_columns: [weather_station_abbr, measurement_date]
+    columns:
+      - name: measurement_date
+        tests: [not_null]
+      - name: temp_min_c
+        tests:
+          - within_range: {min_value: -45, max_value: 40}
+      - name: temp_max_c
+        tests:
+          - within_range: {min_value: -40, max_value: 45}
+      - name: precip_mm
+        tests: [non_negative]
+
+  - name: stg_meteoswiss__stations
+    description: Station metadata (pollen + weather).
+    tests:
+      - unique_combination_of_columns:
+          combination_of_columns: [station_type, station_abbr]

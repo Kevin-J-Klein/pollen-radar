@@ -139,7 +139,7 @@ Ein Profil für Microsoft Fabric ist vorbereitet, aber noch nicht getestet.
 ├── ingestion/          Download und Laden nach Bronze (DuckDB, Databricks)
 ├── dbt/                Modelle, Tests, Macros, Stationszuordnung
 ├── notebooks/          Rundgang durch die Pipeline
-├── scripts/            erzeugt Testdaten und Notebook
+├── scripts/            erzeugt Testdaten
 ├── fabric/             vorbereitet, nicht getestet
 └── azure-pipelines.yml CI und täglicher Lauf
 ```

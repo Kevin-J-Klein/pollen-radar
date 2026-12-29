@@ -1,0 +1,376 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pollen-Radar · Architektur</title>
+<meta name="claude:search" content="Interaktive Erklärseite zu einer Datenpipeline: ein Liniennetz-Schaubild zeigt, welche Systeme bei welchem Auslöser zusammenarbeiten. Man wählt einen Auslöser wie Pull Request oder täglicher Lauf und sieht die beteiligten Stationen, Schritte, Dateien und Datenbanken. Gestaltet wie ein U-Bahn-Plan in Weiss mit farbigen Linien.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+/* Konzept: U-Bahn-Netz. Auslöser = Linie, System = Zone, Schritt = Station.
+   Die gewählte Linie leuchtet farbig, der Rest wird grau. */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0e1116);--ink:light-dark(#111418,#e9edf2);--mute:light-dark(#5d6670,#98a2ad);--line:light-dark(#d9dde2,#2a313a);--zone:light-dark(#f4f6f8,#161b22);--card:light-dark(#ffffff,#121820);--red:#e6261f;--amber:#e8a200;--blue:#0a5cff;--green:#00a05a;--ink2:light-dark(#111418,#e9edf2)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Figtree,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-weight:800;line-height:1.08;letter-spacing:-.02em;margin:0 0 .4em;text-wrap:balance}
+h2{font-size:clamp(26px,3.4vw,36px)}h3{font-size:19px}
+p{margin:0 0 .8em;max-width:70ch}
+code{font-size:.92em;background:var(--zone);padding:1px 5px;border-radius:4px;overflow-wrap:anywhere}
+.band{padding:clamp(28px,4vw,56px) max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-weight:600;color:var(--mute);font-size:14px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+@media(max-width:600px){table{font-size:14px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:7.5em}.stack td::before{content:attr(data-l);float:inline-start;width:7em;margin-inline-start:-7.5em;color:var(--mute);font-size:13px}.stack td:empty{display:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+
+<style>
+.top{display:grid;gap:18px;grid-template-columns:minmax(0,1fr) auto;align-items:end;border-bottom:6px solid var(--ink)}
+.top h1{font-size:clamp(32px,4.6vw,50px);margin:0}
+.top p{margin:.5em 0 0;color:var(--mute)}
+.nav{display:flex;gap:6px 18px;flex-wrap:wrap;font-weight:600;font-size:15px}
+.nav a{color:var(--ink);text-decoration:none;border-bottom:2px solid transparent}.nav a:hover{border-color:var(--blue)}
+@media(max-width:760px){.top{grid-template-columns:minmax(0,1fr)}}
+</style>
+<header class="band" style="padding-bottom:22px">
+ <div class="wrap top">
+  <div>
+   <h1>Pollen-Radar · Architektur</h1>
+   <p>Übersicht über Auslöser, Systeme und Datenflüsse des Projekts. Je Auslöser zeigt das Netz die beteiligten Systeme und die Liste darunter die Schritte in ihrer Reihenfolge.</p>
+  </div>
+  <nav class="nav"><a href="#netz">Netz</a><a href="#wann">Wann</a><a href="#verbindungen">Verbindungen</a><a href="#dateien">Dateien</a><a href="#duckdb">DuckDB</a><a href="#databricks">Databricks</a></nav>
+ </div>
+</header>
+
+<style>
+.lines{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 16px}
+.lines button{font:600 15px Figtree,sans-serif;min-height:44px;padding:8px 14px 8px 12px;border-radius:24px;border:2px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer;display:flex;align-items:center;gap:8px}
+.lines button i{width:14px;height:14px;border-radius:50%;background:var(--c);flex:none}
+.lines button[aria-pressed=true]{border-color:var(--c);background:color-mix(in srgb,var(--c) 14%,var(--card))}
+.lines button:focus-visible{outline:3px solid var(--c);outline-offset:2px}
+.net{display:grid;grid-template-columns:minmax(0,1fr);gap:22px}
+.pan{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.5fr);gap:12px 40px;align-items:start}
+@media(max-width:760px){.pan{grid-template-columns:minmax(0,1fr)}}
+.map{background:var(--card);border:1px solid var(--line);border-radius:10px}
+.map svg{display:block;width:100%;min-width:900px;height:auto}
+.map text{font-family:Figtree,sans-serif}
+.n rect{fill:var(--card);stroke:var(--line);stroke-width:2;transition:stroke .3s,opacity .3s}
+.n .t{font-size:14px;font-weight:600;fill:var(--ink)}.n .s{font-size:11.5px;fill:var(--mute)}
+.n.on rect{stroke:var(--c);stroke-width:3}
+.dim .n:not(.on){opacity:.35}
+.e path{fill:none;stroke:var(--line);stroke-width:2.5;transition:stroke .3s,opacity .3s}
+.e text{font-size:11.5px;fill:var(--mute);paint-order:stroke;stroke:var(--card);stroke-width:4px}
+.e.on path{stroke:var(--c);stroke-width:4.5;stroke-dasharray:12 6;animation:flow 1.2s linear infinite}
+.e.on text{fill:var(--ink);font-weight:600}
+.dim .e:not(.on){opacity:.3}
+@keyframes flow{to{stroke-dashoffset:-36}}
+.zone{fill:var(--zone)}.zl{font-size:13px;font-weight:800;fill:var(--mute)}
+.steps{counter-reset:s;list-style:none;margin:0;padding:0}
+.steps li{position:relative;padding:0 0 14px 44px;border-left:4px solid var(--c);margin-left:14px;padding-left:28px}
+.steps li:last-child{border-left-color:transparent}
+.steps li::before{counter-increment:s;content:counter(s);position:absolute;left:-16px;top:-2px;width:28px;height:28px;border-radius:50%;background:var(--card);border:4px solid var(--c);font-weight:800;font-size:13px;display:grid;place-items:center}
+.steps b{display:block}
+.steps small{display:block;color:var(--mute);font-size:14px}
+.when{font-weight:800;font-size:22px;margin:0 0 4px}
+.meta{color:var(--mute);margin:0 0 18px;font-size:15px}
+.hint{font-size:13px;color:var(--mute);margin-top:8px}
+</style>
+<section class="band" id="netz" style="padding-top:22px">
+ <div class="wrap">
+  <div class="lines" id="lines" role="group" aria-label="Auslöser wählen"></div>
+  <div class="net">
+   <div>
+    <div class="map scroll"><svg id="map" viewBox="0 0 1100 600" role="img" aria-label="Schaubild der Systeme: Mac, GitHub, Azure DevOps mit Microsoft-VM, Databricks und MeteoSchweiz, mit den Verbindungen dazwischen"></svg></div>
+    <p class="hint">Gestrichelte, farbige Linien sind beim gewählten Auslöser aktiv. Auf dem Telefon lässt sich das Schaubild seitlich schieben.</p>
+   </div>
+   <div id="panel" aria-live="polite"></div>
+  </div>
+ </div>
+</section>
+
+<style>
+.alt{background:var(--zone)}
+.yes{font-weight:800;color:var(--green)}.no{color:var(--mute)}
+.chip{display:inline-block;font-size:12.5px;font-weight:600;padding:2px 8px;border-radius:10px;margin:2px 4px 2px 0;background:color-mix(in srgb,var(--c,var(--blue)) 16%,transparent);white-space:nowrap}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:32px}
+@media(max-width:820px){.two{grid-template-columns:minmax(0,1fr)}}
+</style>
+<section class="band alt" id="wann">
+ <div class="wrap">
+  <h2>Die Pipeline baut bei jedem Auslöser, Databricks nur bei Zeitplan und Handstart</h2>
+  <p>Die Regel steht in <code>azure-pipelines.yml</code>: Stufe 2 hat die Bedingung «Branch ist <code>main</code> und Grund ist Schedule oder Manual». Ein Merge testet also nur, er lädt keine Daten.</p>
+  <div class="scroll"><table class="stack">
+   <thead><tr><th>Auslöser</th><th>Wann genau</th><th>Stufe 1: CI-Test</th><th>Stufe 2: Databricks</th><th>Läuft auf</th></tr></thead>
+   <tbody id="whenRows"></tbody>
+  </table></div>
+  <p class="hint">Der Zeitplan steht als <code>cron: "30 6 * * *"</code> in UTC. Darum ist es im Winter 07:30 und im Sommer 08:30 Schweizer Zeit. Jeder Lauf auf Microsoft zählt zu den 1'800 Gratis-Minuten pro Monat; ein CI-Lauf braucht etwa eine Minute.</p>
+ </div>
+</section>
+
+<section class="band" id="verbindungen">
+ <div class="wrap">
+  <h2>Sechs Systeme, jede Verbindung mit eigenem Schlüssel</h2>
+  <p>Kein System hat Zugang zu allem. Jede Verbindung nutzt genau eine Berechtigung, und keine davon steht im Git-Repo.</p>
+  <div class="scroll"><table class="stack">
+   <thead><tr><th>Von</th><th>Nach</th><th>Was fliesst</th><th>Berechtigung</th><th>Wo eingestellt</th></tr></thead>
+   <tbody id="connRows"></tbody>
+  </table></div>
+ </div>
+</section>
+
+<section class="band alt" id="dateien">
+ <div class="wrap">
+  <h2>Welche Dateien die Pipeline wirklich braucht</h2>
+  <p>Hervorgehoben sind die Dateien, die beim oben gewählten Auslöser gelesen oder ausgeführt werden. Daten liegen nie im Repo: <code>data/</code> und <code>.env</code> stehen in <code>.gitignore</code>.</p>
+  <div class="scroll"><table class="stack">
+   <thead><tr><th>Datei</th><th>Wofür</th><th>Benutzt bei</th></tr></thead>
+   <tbody id="fileRows"></tbody>
+  </table></div>
+ </div>
+</section>
+
+<style>
+.dbfig{max-width:620px}
+.dbfig svg{width:100%;height:auto;display:block}
+.dbfig text{font-family:Figtree,sans-serif;font-size:13px;fill:var(--ink)}
+.rule{border-left:6px solid var(--amber);padding:10px 14px;background:var(--zone);border-radius:0 8px 8px 0;margin:14px 0}
+</style>
+<section class="band" id="duckdb">
+ <div class="wrap">
+  <h2>DuckDB: eine Datei pro Zweck, immer nur ein Schreiber</h2>
+  <div class="two">
+   <div>
+    <p>DuckDB ist keine laufende Datenbank, sondern eine einzelne Datei. Jedes Programm, das sie öffnet, bringt die DuckDB-Bibliothek selbst mit: Python, dbt und das Notebook öffnen die Datei direkt, ohne Server dazwischen.</p>
+    <p>Python schreibt nur Bronze. dbt liest Bronze und schreibt Silver und Gold. Das Notebook liest alles, startet aber auf Wunsch auch die beiden Schreiber.</p>
+    <div class="rule"><b>Die eine Regel:</b> Eine Datei kann nur ein Prozess zum Schreiben offen haben. Darum schliesst <code>q()</code> im Notebook die Verbindung nach jeder Abfrage, sonst bricht <code>dbt build</code> mit «Could not set lock on file» ab. Dasselbe passiert, wenn ein DB-Programm die Datei offen hält.</div>
+   </div>
+   <figure class="dbfig" style="margin:0">
+    <svg viewBox="0 0 600 330" role="img" aria-label="Wer in die DuckDB-Datei schreibt und wer liest">
+     <defs><marker id="ah2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="currentColor"/></marker></defs>
+     <rect x="200" y="20" width="200" height="290" rx="10" fill="var(--zone)" stroke="var(--line)" stroke-width="2"/>
+     <text x="300" y="44" text-anchor="middle" font-weight="800">data/pollen.duckdb</text>
+     <rect x="220" y="60" width="160" height="58" rx="6" fill="var(--card)" stroke="#b07a3a" stroke-width="3"/><text x="300" y="85" text-anchor="middle" font-weight="600">Bronze</text><text x="300" y="104" text-anchor="middle" font-size="11.5" fill="var(--mute)">main.bronze_*</text>
+     <rect x="220" y="140" width="160" height="58" rx="6" fill="var(--card)" stroke="#8a95a3" stroke-width="3"/><text x="300" y="165" text-anchor="middle" font-weight="600">Silver</text><text x="300" y="184" text-anchor="middle" font-size="11.5" fill="var(--mute)">Views + Seeds</text>
+     <rect x="220" y="220" width="160" height="58" rx="6" fill="var(--card)" stroke="#d4a017" stroke-width="3"/><text x="300" y="245" text-anchor="middle" font-weight="600">Gold</text><text x="300" y="264" text-anchor="middle" font-size="11.5" fill="var(--mute)">Tabellen</text>
+     <g style="color:var(--green)"><rect x="10" y="60" width="150" height="58" rx="6" fill="var(--card)" stroke="currentColor" stroke-width="2"/><text x="85" y="84" text-anchor="middle" font-weight="600">load_duckdb.py</text><text x="85" y="103" text-anchor="middle" font-size="11.5" fill="var(--mute)">make load-…</text>
+      <path d="M160,89H218" stroke="currentColor" stroke-width="3" marker-end="url(#ah2)"/><text x="189" y="80" text-anchor="middle" font-size="11.5">schreibt</text></g>
+     <g style="color:var(--blue)"><rect x="10" y="180" width="150" height="58" rx="6" fill="var(--card)" stroke="currentColor" stroke-width="2"/><text x="85" y="204" text-anchor="middle" font-weight="600">dbt build</text><text x="85" y="223" text-anchor="middle" font-size="11.5" fill="var(--mute)">--target dev</text>
+      <path d="M160,200C190,200 190,100 218,100" stroke="currentColor" stroke-width="2.5" stroke-dasharray="5 4" marker-end="url(#ah2)"/><text x="176" y="132" text-anchor="middle" font-size="11.5">liest</text>
+      <path d="M160,215H218" stroke="currentColor" stroke-width="3" marker-end="url(#ah2)"/><path d="M160,225C190,225 190,250 218,250" stroke="currentColor" stroke-width="3" marker-end="url(#ah2)"/><text x="189" y="276" text-anchor="middle" font-size="11.5">schreibt</text></g>
+     <g style="color:var(--red)"><rect x="440" y="140" width="150" height="58" rx="6" fill="var(--card)" stroke="currentColor" stroke-width="2"/><text x="515" y="164" text-anchor="middle" font-weight="600">Notebook q()</text><text x="515" y="183" text-anchor="middle" font-size="11.5" fill="var(--mute)">read_only</text>
+      <path d="M382,89C410,89 410,160 438,160" stroke="currentColor" stroke-width="2.5" stroke-dasharray="5 4" marker-end="url(#ah2)"/><path d="M382,169H438" stroke="currentColor" stroke-width="2.5" stroke-dasharray="5 4" marker-end="url(#ah2)"/><path d="M382,249C410,249 410,180 438,180" stroke="currentColor" stroke-width="2.5" stroke-dasharray="5 4" marker-end="url(#ah2)"/><text x="410" y="215" text-anchor="middle" font-size="11.5">liest</text></g>
+    </svg>
+    <figcaption class="hint">Volle Linie schreibt, gestrichelte liest. dbt ist der einzige, der Silver und Gold verändert.</figcaption>
+   </figure>
+  </div>
+  <h3 style="margin-top:24px">Die drei DuckDB-Dateien</h3>
+  <div class="scroll"><table class="stack">
+   <thead><tr><th>Datei</th><th>Inhalt</th><th>Schreibt</th><th>Liest</th><th>Lebensdauer</th></tr></thead>
+   <tbody>
+    <tr><td><code>data/pollen.duckdb</code></td><td>echte Daten von MeteoSchweiz</td><td><code>make load-initial</code>, <code>make load-daily</code>, <code>make build</code>, Notebook mit <code>SOURCE="api"</code></td><td>dbt, Notebook, Ad-hoc-Abfragen</td><td>bleibt lokal</td></tr>
+    <tr><td><code>data/ci.duckdb</code></td><td>Testdaten (Fixtures)</td><td><code>make test</code> lokal; in Stufe 1 auf der Microsoft-VM</td><td>dbt-Tests</td><td>auf der VM nach dem Lauf weg</td></tr>
+    <tr><td><code>data/notebook_fixtures.duckdb</code></td><td>Testdaten</td><td>Notebook mit <code>SOURCE="fixtures"</code></td><td>Notebook</td><td>bleibt, darf gelöscht werden</td></tr>
+   </tbody>
+  </table></div>
+ </div>
+</section>
+
+<style>
+.uc{font-size:15px;line-height:1.5}
+.uc ul{list-style:none;margin:0;padding-left:20px;border-left:2px solid var(--line)}
+.uc>ul{padding-left:0;border:0}
+.uc li{padding:3px 0}
+.uc .k{font-weight:800}
+.uc .d{color:var(--mute);font-size:14px}
+.tag{display:inline-block;font-size:12px;font-weight:600;border-radius:4px;padding:0 6px;margin-left:6px;color:#fff}
+.run li{margin-bottom:10px}
+</style>
+<section class="band alt" id="databricks">
+ <div class="wrap">
+  <h2>Databricks: Speicher und Rechenmotor getrennt, beide nur bei Bedarf aktiv</h2>
+  <div class="two">
+   <div>
+    <p>Databricks ist eine Datenplattform in der Cloud. Für dieses Projekt sind drei Teile relevant:</p>
+    <p><b>Unity Catalog</b> ist das Verzeichnis aller Daten: Kataloge, darin Schemas, darin Tabellen und Volumes. Der Katalog des Projekts heisst <code>workspace</code>.</p>
+    <p><b>Delta-Tabellen</b> sind die Tabellen selbst. Unter der Haube sind es Parquet-Dateien plus ein Änderungsprotokoll. Darum kennt jede Tabelle ihre Versionen: <code>DESCRIBE HISTORY workspace.gold.fct_pollen_season</code> zeigt jeden dbt-Lauf.</p>
+    <p><b>SQL Warehouse</b> ist der Rechenmotor, hier das «Serverless Starter Warehouse». Er speichert nichts, er führt nur SQL aus. Er startet, wenn eine Abfrage kommt, und schaltet sich nach einigen Minuten ohne Abfragen selbst ab. Zwischen den Läufen rechnet also nichts.</p>
+    <p>Databricks lädt in diesem Setup nichts selbst aus dem Internet. Die Free Edition sperrt das weitgehend. Die CSV-Dateien kommen immer von aussen herein, von der Microsoft-VM oder vom lokalen Rechner.</p>
+   </div>
+   <div class="uc">
+    <h3>So liegt es in Unity Catalog</h3>
+    <ul><li><span class="k">workspace</span> <span class="d">Katalog</span>
+     <ul>
+      <li><span class="k">bronze</span><span class="tag" style="background:#b07a3a">roh</span>
+       <ul><li>landing <span class="d">Volume mit den CSV-Dateien, ein Ordner pro Ladevorgang</span></li><li>bronze_pollen_daily, bronze_weather_daily <span class="d">Delta, alle Spalten Text</span></li><li>bronze_pollen_stations, bronze_weather_stations</li></ul></li>
+      <li><span class="k">silver</span><span class="tag" style="background:#6f7b89">bereinigt</span>
+       <ul><li>stg_meteoswiss__* <span class="d">Views: typisiert, Duplikate weg</span></li><li>int_pollen_daily_long, int_pollen_season <span class="d">Views</span></li><li>pollen_taxa, station_mapping <span class="d">Seeds aus CSV</span></li></ul></li>
+      <li><span class="k">gold</span><span class="tag" style="background:#b8860b">fürs Reporting</span>
+       <ul><li>fct_pollen_daily, fct_pollen_season <span class="d">Tabellen</span></li><li>dim_station, dim_pollen_taxon</li></ul></li>
+     </ul></li></ul>
+   </div>
+  </div>
+  <h3 style="margin-top:28px">Was in Databricks passiert, wenn der tägliche Lauf kommt</h3>
+  <div class="scroll"><table class="stack run">
+   <thead><tr><th>Schritt</th><th>Was passiert</th><th>Wer es auslöst</th><th>Wo sichtbar</th></tr></thead>
+   <tbody id="dbRows"></tbody>
+  </table></div>
+  <p class="hint">Bronze wird bei jedem Lauf aus allen Landing-Dateien neu aufgebaut. Weil jeden Tag neue Dateien dazukommen, wächst Landing langsam; Silver entfernt die Duplikate wieder («neuester Ladevorgang gewinnt»).</p>
+ </div>
+</section>
+
+<script>
+{
+const C={pr:'#e6261f',merge:'#e8a200',daily:'#0a5cff',manual:'#0a5cff',local:'#00a05a',localdb:'#00a05a'};
+const L=[
+ {id:'pr',name:'Pull Request',when:'Neuer Pull Request oder neuer Push in einen offenen PR',meta:'Nur Stufe 1. Ergebnis: grüner Haken oder rotes Kreuz im PR auf GitHub.',
+  steps:[['Push des Feature-Branch','VS Code / Terminal → GitHub, mit dem GitHub-Login'],['Pull Request auf GitHub','main bleibt unverändert'],['GitHub-App meldet den PR an Azure DevOps','Trigger pr: in azure-pipelines.yml'],['Azure DevOps startet eine frische Microsoft-VM (Ubuntu)','holt den Code aus dem PR (Vorschau des Merges)'],['Stufe 1: pip install, ruff, Testdaten, DuckDB, dbt build + Tests','alles auf der VM, keine echten Daten, kein Databricks'],['Status zurück an GitHub','✅ erlaubt den Merge, ❌ blockiert ihn'],['VM wird gelöscht','nur das Artefakt dbt-docs bleibt in Azure DevOps']]},
+ {id:'merge',name:'Merge auf main',when:'«Squash and merge» im Pull Request',meta:'Nur Stufe 1, als Kontrolle des neuen Stands von main. Databricks wird übersprungen.',
+  steps:[['GitHub fügt den PR in main ein','ein neuer Commit auf main'],['GitHub-App meldet den Push an Azure DevOps','Trigger trigger: main'],['Microsoft-VM startet und holt main',''],['Stufe 1: dieselben Tests wie beim PR',''],['Stufe 2 wird übersprungen','Grund ist IndividualCI, nicht Schedule oder Manual'],['Lokal anschliessend: git switch main && git pull','hält den lokalen Stand synchron']]},
+ {id:'daily',name:'Täglich 07:30',when:'Jeden Tag 06:30 UTC (07:30 Winter, 08:30 Sommer)',meta:'Beide Stufen. Holt neue Messwerte und baut Bronze, Silver, Gold auf Databricks neu.',
+  steps:[['Zeitplan in Azure DevOps löst aus','schedules: in azure-pipelines.yml, always: true'],['Microsoft-VM startet und holt main von GitHub',''],['Stufe 1: Tests mit Testdaten','wenn rot, stoppt hier alles'],['Stufe 2: Variable Group pollen-databricks wird geladen','Host, HTTP-Pfad, Token (geheim)'],['load_databricks.py lädt recent-Dateien von MeteoSchweiz','12 Pollen- und 12 Wetterstationen'],['Upload ins Volume landing, dann Bronze neu bauen','SQL auf dem SQL Warehouse'],['dbt source freshness, dann dbt build','Seeds, Silver-Views, Gold-Tabellen, 36 Tests'],['VM wird gelöscht, Warehouse geht nach einigen Minuten schlafen','']]},
+ {id:'manual',name:'Manueller Start',when:'«Run pipeline» in Azure DevOps',meta:'Auf main wie der tägliche Lauf. Auf einem anderen Branch nur Stufe 1.',
+  steps:[['Pipelines → Run pipeline → Branch main','Grund: Manual'],['Microsoft-VM, Stufe 1 Tests',''],['Stufe 2 wie beim täglichen Lauf','Laden von MeteoSchweiz, Bronze, dbt build auf Databricks'],['Sinnvoll nach Änderungen an den Modellen','ohne auf den nächsten Zeitplan zu warten']]},
+ {id:'local',name:'Lokal: make / Notebook',when:'make … im Terminal oder Ausführung des Notebooks',meta:'Keine Pipeline, kein Azure, kein Databricks. Alles lokal in DuckDB.',
+  steps:[['make load-initial oder make load-daily','Python lädt die CSV-Dateien von MeteoSchweiz direkt herunter'],['load_duckdb.py hängt die Zeilen an Bronze in data/pollen.duckdb an',''],['make build: dbt baut Silver und Gold','--target dev, dieselben Modelle wie in Databricks'],['Notebook liest die Ergebnisse mit q()','read_only, damit dbt danach wieder schreiben kann'],['make test: dasselbe wie Stufe 1, mit Testdaten','in data/ci.duckdb']]},
+ {id:'localdb',name:'Lokal → Databricks',when:'make db-load-initial / db-load-daily / db-build',meta:'Der lokale Rechner spricht direkt mit Databricks, ohne Azure DevOps. Zugang über die lokale .env.',
+  steps:[['make liest .env','DATABRICKS_HOST, _TOKEN, _HTTP_PATH'],['load_databricks.py lädt von MeteoSchweiz und lädt ins Volume hoch','wie Stufe 2, nur vom Mac aus'],['Bronze wird auf dem SQL Warehouse neu gebaut',''],['make db-build: dbt build --target databricks','Silver, Gold, Tests'],['Für Tests vor einem Pull Request','']]}
+];
+const N=[
+ ['meteo',640,20,220,44,'MeteoSchweiz Open Data','data.geo.admin.ch'],
+ ['mac_code',40,150,170,50,'VS Code + Git','Feature-Branch'],
+ ['mac_env',40,230,170,50,'.env','Databricks-Zugang'],
+ ['mac_py',40,310,170,50,'Python + dbt','.venv, make …'],
+ ['mac_duck',40,390,170,50,'DuckDB-Datei','data/pollen.duckdb'],
+ ['mac_nb',40,470,170,50,'Notebook','liest mit q()'],
+ ['gh_pr',295,130,150,50,'Pull Request','Status-Check'],
+ ['gh_repo',295,250,150,50,'Repo','main + Branches'],
+ ['ado_trig',560,130,170,50,'Pipeline','azure-pipelines.yml'],
+ ['vm_ci',560,260,170,50,'Stufe 1: CI','Testdaten, DuckDB'],
+ ['vm_db',560,360,170,50,'Stufe 2: Databricks','laden + dbt build'],
+ ['ado_vars',560,470,170,50,'Variable Group','pollen-databricks'],
+ ['db_wh',840,130,220,50,'SQL Warehouse','rechnet jedes SQL'],
+ ['db_vol',840,230,100,50,'Landing','Volume, CSV'],
+ ['db_bronze',960,230,100,50,'Bronze','Delta, Text'],
+ ['db_silver',960,330,100,50,'Silver','Views'],
+ ['db_gold',960,430,100,50,'Gold','Tabellen'],
+ ['db_dash',840,430,100,50,'Dashboard','geplant']
+];
+const E=[
+ ['e1','M210,175H250V275H293','git push',231,166,'pr'],
+ ['e2','M370,250V182','PR / Merge',378,220,'pr merge',1],
+ ['e3','M445,148H558','meldet PR, Merge',502,140,'pr merge'],
+ ['e7','M560,168H447','Status ✅ / ❌',502,186,'pr'],
+ ['e6','M445,285H558','Code holen',502,277,'pr merge daily manual'],
+ ['e5','M645,180V258','startet VM',652,197,'pr merge daily manual',1],
+ ['e8','M645,310V358','Zeitplan/manuell',638,339,'daily manual',2],
+ ['e9','M645,470V412','Host, Token',652,452,'daily manual',1],
+ ['e10','M780,64V385H732','CSV laden',786,90,'daily manual',1],
+ ['e11','M730,398H800V255H838','Upload',806,330,'daily manual',1],
+ ['e15','M730,368H760V155H838','SQL + dbt',806,146,'daily manual'],
+ ['e12','M940,255H958','read_files',950,300,'daily manual localdb'],
+ ['e13','M1010,280V328','dbt',1017,309,'daily manual localdb',1],
+ ['e14','M1010,380V428','dbt',1017,409,'daily manual localdb',1],
+ ['e17','M640,42H25V335H38','CSV laden (lokal)',330,36,'local localdb'],
+ ['e19','M125,280V308','Token',132,298,'localdb',1],
+ ['e16','M125,360V388','schreibt',132,378,'local',1],
+ ['e18','M125,440V468','liest',132,458,'local',1],
+ ['e20','M210,345H235V565H890V482','make db-load / db-build (Zugang aus .env)',560,584,'localdb'],
+ ['e21','M958,455H942','',0,0,'']
+];
+const zones=[[20,96,210,444,'Lokal (Mac)'],[280,96,180,444,'GitHub'],[540,96,210,444,'Azure DevOps'],[820,96,260,444,'Databricks · workspace']];
+const nodesFor={pr:'mac_code gh_repo gh_pr ado_trig vm_ci',merge:'gh_pr gh_repo ado_trig vm_ci',daily:'gh_repo ado_trig vm_ci vm_db ado_vars meteo db_wh db_vol db_bronze db_silver db_gold',manual:'gh_repo ado_trig vm_ci vm_db ado_vars meteo db_wh db_vol db_bronze db_silver db_gold',local:'meteo mac_py mac_duck mac_nb',localdb:'meteo mac_env mac_py db_wh db_vol db_bronze db_silver db_gold'};
+const svg=document.getElementById('map');
+let h='<defs><marker id="ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="context-stroke"/></marker></defs>';
+h+=zones.map(z=>`<rect class="zone" x="${z[0]}" y="${z[1]}" width="${z[2]}" height="${z[3]}" rx="12"/><text class="zl" x="${z[0]+12}" y="${z[1]+20}">${z[4]}</text>`).join('');
+h+=`<rect x="550" y="205" width="190" height="235" rx="10" fill="none" stroke="var(--mute)" stroke-dasharray="4 4"/><text class="zl" x="732" y="224" text-anchor="end" style="font-weight:600;font-size:12px">Microsoft-VM</text><text class="zl" x="732" y="239" text-anchor="end" style="font-weight:400;font-size:12px">wird gelöscht</text>`;
+h+=E.map(e=>`<g class="e" id="${e[0]}" data-t="${e[5]}"><path d="${e[1]}" marker-end="url(#ah)"/>${e[2]?`<text x="${e[3]}" y="${e[4]}" text-anchor="${e[6]===2?'end':e[6]?'start':'middle'}">${e[2]}</text>`:''}</g>`).join('');
+h+=N.map(n=>`<g class="n" id="${n[0]}"><rect x="${n[1]}" y="${n[2]}" width="${n[3]}" height="${n[4]}" rx="8" ${n[0]==='db_dash'?'stroke-dasharray="6 5"':''}/><text class="t" x="${n[1]+12}" y="${n[2]+21}">${n[5]}</text><text class="s" x="${n[1]+12}" y="${n[2]+38}">${n[6]}</text></g>`).join('');
+svg.innerHTML=h;
+
+const btns=document.getElementById('lines');
+btns.innerHTML=L.map(l=>`<button type="button" data-id="${l.id}" style="--c:${C[l.id]}" aria-pressed="false"><i></i>${l.name}</button>`).join('');
+const panel=document.getElementById('panel');
+
+const F=[
+ ['azure-pipelines.yml','Bauplan der Pipeline: Auslöser, Stufen, Bedingungen, Zeitplan','pr merge daily manual'],
+ ['requirements.txt','Python-Pakete für Stufe 1 und lokal (dbt-duckdb, pandas, ruff …)','pr merge daily manual local'],
+ ['requirements-databricks.txt','zusätzlich dbt-databricks und das Databricks-SDK','daily manual localdb'],
+ ['pyproject.toml','Regeln für den Linter ruff','pr merge daily manual'],
+ ['scripts/make_fixtures.py','erzeugt Testdaten im Originalformat von MeteoSchweiz','pr merge daily manual local'],
+ ['ingestion/meteoswiss.py','Download und Einlesen der CSV-Dateien','pr merge daily manual local localdb'],
+ ['ingestion/load_duckdb.py','schreibt Bronze in eine DuckDB-Datei','pr merge daily manual local'],
+ ['ingestion/load_databricks.py','Upload ins Volume und Bronze auf Databricks','daily manual localdb'],
+ ['dbt/dbt_project.yml','dbt-Projekt: Ordner, Schemas silver und gold, Variablen','pr merge daily manual local localdb'],
+ ['dbt/profiles.yml','Verbindungen: dev, ci (DuckDB), databricks, fabric; Geheimnisse nur aus Umgebungsvariablen','pr merge daily manual local localdb'],
+ ['dbt/models/**','SQL-Modelle und Tests für Silver und Gold','pr merge daily manual local localdb'],
+ ['dbt/seeds/*.csv','Stationszuordnung und Pollenarten','pr merge daily manual local localdb'],
+ ['dbt/macros, dbt/tests','SQL-Helfer für DuckDB und Databricks, eigene Tests','pr merge daily manual local localdb'],
+ ['Makefile','Kurzbefehle make test, make build, make db-…','local localdb'],
+ ['.env','lokale Databricks-Zugangsdaten, nie im Repo','localdb'],
+ ['notebooks/01_pipeline_walkthrough.ipynb','Lern-Notebook','local'],
+ ['fabric/…','vorbereitet für Microsoft Fabric, im Moment ungenutzt','']
+];
+const fileRows=document.getElementById('fileRows');
+const names={pr:'PR',merge:'Merge',daily:'Täglich',manual:'Manuell',local:'Lokal',localdb:'Lokal → DB'};
+function drawFiles(sel){fileRows.innerHTML=F.map(f=>{const on=f[2].split(' ').includes(sel);return `<tr style="${on?'':'opacity:.45'}"><td><code>${f[0]}</code></td><td>${f[1]}</td><td>${f[2]?f[2].split(' ').map(t=>`<span class="chip" style="--c:${C[t]}">${names[t]}</span>`).join(''):'–'}</td></tr>`}).join('')}
+
+document.getElementById('whenRows').innerHTML=[
+ ['Pull Request','bei jedem Push in einen offenen PR nach main','<span class="yes">ja</span>','<span class="no">nein</span>','Microsoft-VM'],
+ ['Merge / Push auf main','sofort nach dem Merge','<span class="yes">ja</span>','<span class="no">nein</span>','Microsoft-VM'],
+ ['Zeitplan','täglich 06:30 UTC','<span class="yes">ja</span>','<span class="yes">ja, wenn Stufe 1 grün</span>','Microsoft-VM → Databricks'],
+ ['Manuell auf main','per «Run pipeline»','<span class="yes">ja</span>','<span class="yes">ja, wenn Stufe 1 grün</span>','Microsoft-VM → Databricks'],
+ ['Manuell auf anderem Branch','per «Run pipeline»','<span class="yes">ja</span>','<span class="no">nein</span>','Microsoft-VM'],
+ ['PR aus einem Fork','nie','<span class="no">nein</span>','<span class="no">nein</span>','abgeschaltet'],
+ ['make … / Notebook','bei Bedarf','<span class="no">keine Pipeline</span>','<span class="no">nur bei make db-…</span>','lokaler Rechner']
+].map(r=>`<tr>${r.map(c=>`<td>${c}</td>`).join('')}</tr>`).join('');
+
+document.getElementById('connRows').innerHTML=[
+ ['Lokal','GitHub','Code (git push, pull)','GitHub-Login','macOS-Schlüsselbund / Git'],
+ ['GitHub','Azure DevOps','Meldung «neuer PR» oder «neuer Commit»','GitHub-App «Azure Pipelines», nur für pollen-radar','GitHub → Settings → Applications'],
+ ['Azure DevOps','GitHub','Code holen, Status ✅/❌ zurückmelden','dieselbe GitHub-App','GitHub → Settings → Applications'],
+ ['Microsoft-VM','MeteoSchweiz','CSV-Dateien','keine, Open Data','–'],
+ ['Microsoft-VM','Databricks','Dateien hochladen, SQL ausführen, dbt','Token (geheim), Host, HTTP-Pfad','Azure DevOps → Library → pollen-databricks'],
+ ['Lokal','MeteoSchweiz','CSV-Dateien','keine, Open Data','–'],
+ ['Lokal','Databricks','wie die VM, bei make db-…','Token, Host, HTTP-Pfad','.env (nicht im Repo)'],
+ ['Azure DevOps','Azure-Abo','nur Abrechnung, nötig für die Gratis-Minuten','Azure-Konto','Organization settings → Billing']
+].map(r=>`<tr>${r.map(c=>`<td>${c}</td>`).join('')}</tr>`).join('');
+
+document.getElementById('dbRows').innerHTML=[
+ ['1. Anmelden','Das Databricks-SDK meldet sich mit Host und Token an','load_databricks.py auf der VM','–'],
+ ['2. Platz schaffen','CREATE SCHEMA / CREATE VOLUME IF NOT EXISTS, beim ersten Lauf einmalig','SQL auf dem Warehouse','Catalog → workspace → bronze'],
+ ['3. Hochladen','recent-Dateien nach /Volumes/workspace/bronze/landing/&lt;Datensatz&gt;/&lt;Zeitstempel&gt;/','Files-API, ohne Warehouse','Catalog → bronze → Volumes → landing'],
+ ['4. Bronze bauen','CREATE OR REPLACE TABLE … AS SELECT * FROM read_files(…): alle Landing-Dateien als Text','SQL auf dem Warehouse','Query History des Warehouse'],
+ ['5. Frische prüfen','dbt source freshness: ist _loaded_at jünger als 2 Tage?','dbt auf der VM','Log in Azure DevOps'],
+ ['6. Silver und Gold','dbt build: Seeds laden, Views in silver, Tabellen in gold, danach 36 Tests','dbt schickt SQL an das Warehouse','Catalog → gold, Query History'],
+ ['7. Ruhe','Die VM wird gelöscht, das Warehouse stoppt nach einigen Minuten ohne Abfragen','automatisch','SQL Warehouses → Status «Stopped»']
+].map(r=>`<tr>${r.map(c=>`<td>${c}</td>`).join('')}</tr>`).join('');
+
+function pick(id){
+ const l=L.find(x=>x.id===id)||L[0];const c=C[l.id];
+ svg.classList.add('dim');svg.style.setProperty('--c',c);
+ const ns=nodesFor[l.id].split(' ');
+ svg.querySelectorAll('.n').forEach(g=>g.classList.toggle('on',ns.includes(g.id)));
+ svg.querySelectorAll('.e').forEach(g=>g.classList.toggle('on',g.dataset.t.split(' ').includes(l.id)));
+ btns.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.id===l.id));
+ panel.style.setProperty('--c',c);
+ panel.innerHTML=`<div class="pan"><div><p class="when"></p><p class="meta"></p></div><ol class="steps">${l.steps.map(()=>'<li><b></b><small></small></li>').join('')}</ol></div>`;
+ panel.querySelector('.when').textContent=l.when;panel.querySelector('.meta').textContent=l.meta;
+ panel.querySelectorAll('.steps li').forEach((li,i)=>{li.querySelector('b').textContent=l.steps[i][0];const s=li.querySelector('small');if(l.steps[i][1])s.textContent=l.steps[i][1];else s.remove()});
+ drawFiles(l.id);
+ try{localStorage.setItem('pr-line',l.id)}catch(e){}
+}
+btns.addEventListener('click',e=>{const b=e.target.closest('button');if(b)pick(b.dataset.id)});
+let start='daily';try{start=localStorage.getItem('pr-line')||'daily'}catch(e){}
+pick(start);
+}
+</script>
+</body>
+</html>

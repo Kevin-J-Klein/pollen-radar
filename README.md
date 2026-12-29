@@ -48,6 +48,8 @@ flowchart LR
     G -.-> C
 ```
 
+**[Interaktives Schaubild öffnen](https://kevin-j-klein.github.io/pollen-radar/architektur.html)**: zeigt Schritt für Schritt, was bei Pull Request, Merge, täglichem Lauf und lokaler Entwicklung passiert.
+
 | Schicht | Inhalt |
 |---|---|
 | **Landing** | Original-CSV-Dateien, pro Ladevorgang ein Ordner (nur Databricks) |
